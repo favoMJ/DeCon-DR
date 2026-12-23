@@ -48,7 +48,7 @@ def calibrate_threshold(
     s, anchor = directional_scores(p, gamma)
     scores = s[np.arange(len(y)), y]
     weights = np.where((y >= 3) & (y > anchor), severity_weight, 1)
-    allowed = int(np.floor((len(scores) + 1) * budget)) - severity_weight
+    allowed = int(np.floor((len(scores) + 1) * budget + 1e-12)) - severity_weight
     if allowed < 0:
         return 1.0
     order = np.argsort(scores)[::-1]
@@ -162,8 +162,12 @@ def local_recalibrate(
             lam = calibrate_threshold(pc[mask], yc[mask], gamma=gamma, severity_weight=severity_weight, budget=risk_budget)
             lo, hi = predict_intervals(pt, lam, gamma=gamma)
             rows.append(triage_metrics(yt, lo, hi, severity_weight))
-        out[str(b)] = {
-            k: float(np.mean([r[k] for r in rows if r[k] is not None]))
-            for k in rows[0]
-        } if rows else {}
+        if rows:
+            agg = {}
+            for k in rows[0]:
+                vals = [r[k] for r in rows if r[k] is not None]
+                agg[k] = float(np.mean(vals)) if vals else None
+            out[str(b)] = agg
+        else:
+            out[str(b)] = {}
     return out

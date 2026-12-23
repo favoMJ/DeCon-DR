@@ -169,6 +169,16 @@ class DeConDRHead(nn.Module):
             lg, z, zn, pn = self.head_logits(self.norm(hc))
             return (lg, z, zn, pn, z, z, hc, None) if return_all else lg
 
+        if self.use_mae and not self.use_clip:
+            hm = self.pm(gm)
+            if self.use_quad:
+                hqm = self.pqm(qm)
+                w = torch.softmax(self.qa_l2(F.gelu(self.qa_l1(hqm))), dim=2)
+                qg = torch.tanh(self.quad_gate_m) if self.share_q else torch.sigmoid(self.quad_gate_m)
+                hm = hm + qg * ((w * hqm).sum(2) + torch.sigmoid(self.max_mix) * hqm.max(2).values)
+            lg, z, zn, pn = self.head_logits(self.norm(hm))
+            return (lg, z, zn, pn, z, z, hm, None) if return_all else lg
+
         hc = self.pc(cc)
         if self.use_ov:
             a_les = torch.sigmoid(self.les_mix)

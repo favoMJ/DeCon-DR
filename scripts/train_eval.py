@@ -1,7 +1,10 @@
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 import torch
@@ -68,6 +71,8 @@ def main():
     ap.add_argument("--epochs", type=int, default=45)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--gamma", type=float, default=1.75)
+    ap.add_argument("--severity-weight", type=int, default=3)
+    ap.add_argument("--budget", type=float, default=0.10)
     args = ap.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -108,7 +113,11 @@ def main():
             lg, z, zn, pn, h_les, _, ha, h_ov = net(*(a[ii] for a in x_fit), return_all=True)
             loss = joint_ordinal_loss(lg, zn, pn, yb, m)
             if x_unlab is not None:
-                ti = torch.rand(n_fold, n_tgt, device=device).argsort(1)[:, : ii.size(1)]
+                b_cur = ii.size(1)
+                if n_tgt >= b_cur:
+                    ti = torch.rand(n_fold, n_tgt, device=device).argsort(1)[:, :b_cur]
+                else:
+                    ti = torch.randint(0, n_tgt, (n_fold, b_cur), device=device)
                 _, zt, _, _, _, style, _, _ = net(*(a[ti] for a in x_unlab), return_all=True)
                 loss = loss + w_mom * coral_loss(z, zt, m)
                 if ep >= 3:
@@ -147,7 +156,10 @@ def main():
     np.savez_compressed(args.out_dir / "predictions.npz", p_cal=p_cal, y_cal=cal["y"], p_test=p_test, y_test=test["y"])
     summary = {
         "point": point_metrics(test["y"], p_test),
-        "triage": evaluate_triage(p_cal, cal["y"], p_test, test["y"], gamma=args.gamma),
+        "triage": evaluate_triage(
+            p_cal, cal["y"], p_test, test["y"],
+            gamma=args.gamma, severity_weight=args.severity_weight, budget=args.budget,
+        ),
     }
     (args.out_dir / "metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))

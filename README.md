@@ -37,7 +37,7 @@ pip install -r requirements.txt
 
 ### 1. Training and Evaluation (DG / UDA)
 
-Prepare pre-extracted frozen dual-encoder features (`cc`, `gm`, `lm`, `op`, `qc`, `qm`, `y`, `group`) in `.npz` format and run:
+Prepare pre-extracted frozen dual-encoder features in `.npz` format (`cc`: `(N, 512)`, `gm`/`lm`: `(N, 1024)`, `op`: `(N, 72)`, `qc`: `(N, 4, 512)`, `qm`: `(N, 4, 1024)`, `y`: `(N,)` int in `0..4`, optional `group`: `(N,)`) and run:
 
 ```bash
 # Source-only domain generalization (DG)

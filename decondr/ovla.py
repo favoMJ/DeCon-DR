@@ -29,10 +29,10 @@ CLINICAL_PROMPTS_25 = [
     "High-risk severe NPDR with widespread retinal hemorrhages, exudation, and ischemic changes",
     # G4: Proliferative DR
     "Proliferative DR with neovascularization on the optic disc (NVD) or elsewhere (NVE)",
-    "Proliferative DR with preretinal or vitreous hemorrhage and fibrovascular proliferation",
-    "Stage 4 PDR exhibiting retinal neovascular membranes and tractional fibrous bands",
-    "Advanced proliferative retinopathy with extensive neovascular fronds and hemorrhagic obscuration",
-    "Sight-threatening PDR featuring active neovascularization and preretinal hemorrhage",
+    "Proliferative DR complicated by vitreous hemorrhage or preretinal hemorrhage",
+    "Stage 4 DR with epiretinal fibrovascular proliferation membrane and tractional detachment risk",
+    "Proliferative stage showing extensive neovascularization, fibrovascular membranes, and panretinal photocoagulation scars",
+    "Advanced PDR with optic-disc neovascularization, fibrous proliferative bands, and large preretinal hemorrhage",
 ]
 
 
@@ -79,7 +79,7 @@ def ovla_spatial_pool(
 
     patch_score = delta.max(dim=-1).values  # (B, N)
     weights = torch.softmax(tau_s * patch_score, dim=-1)
-    lesion_mae = torch.bmm(weights.unsqueeze(1), patch_mae).squeeze(1)
+    lesion_mae = F.normalize(torch.bmm(weights.unsqueeze(1), patch_mae).squeeze(1), dim=-1)
 
     k = min(top_k, delta.shape[1])
     topk_vals = torch.topk(delta, k=k, dim=1).values.mean(dim=1)  # (B, 20)
