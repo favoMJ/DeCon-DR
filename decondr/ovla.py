@@ -49,7 +49,8 @@ def ovla_spatial_pool(
     concept_embeddings: torch.Tensor,
     tau_s: float = 16.0,
     top_k: int = 12,
-    use_g0_contrast: bool = True,
+    patch_g0_contrast: bool = False,
+    desc_g0_contrast: bool = True,
 ):
     """Open-vocabulary lesion-guided spatial aggregation with G0 normal-anatomy contrast.
 
@@ -59,10 +60,11 @@ def ovla_spatial_pool(
         concept_embeddings: (25, 512) unit-norm embeddings for the 25 ICDR prompts.
         tau_s: Softmax sharpness temperature for spatial attention.
         top_k: Number of top-response patches for descriptor aggregation.
-        use_g0_contrast: Subtract peak G0 normal-anatomy affinity per patch.
+        patch_g0_contrast: Subtract peak G0 affinity in spatial attention (used for zero-shot localization).
+        desc_g0_contrast: Subtract peak G0 affinity in spatial descriptor (default for downstream grading).
 
     Returns:
-        lesion_mae: (B, 1024) lesion-focused MAE descriptor.
+        lesion_mae: (B, 1024) unit-norm lesion-focused MAE descriptor.
         op_desc: (B, 72) compact open-vocabulary spatial statistics descriptor.
         weights: (B, N) normalized spatial attention weights.
     """
@@ -72,12 +74,10 @@ def ovla_spatial_pool(
 
     sim_g0 = sim[..., :5].max(dim=-1).values
     sim_les = sim[..., 5:]  # (B, N, 20)
-    if use_g0_contrast:
-        delta = sim_les - sim_g0.unsqueeze(-1)
-    else:
-        delta = sim_les
+    attn_src = (sim_les - sim_g0.unsqueeze(-1)) if patch_g0_contrast else sim_les
+    delta = (sim_les - sim_g0.unsqueeze(-1)) if desc_g0_contrast else sim_les
 
-    patch_score = delta.max(dim=-1).values  # (B, N)
+    patch_score = attn_src.max(dim=-1).values  # (B, N)
     weights = torch.softmax(tau_s * patch_score, dim=-1)
     lesion_mae = F.normalize(torch.bmm(weights.unsqueeze(1), patch_mae).squeeze(1), dim=-1)
 

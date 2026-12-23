@@ -37,14 +37,7 @@ def directional_scores(probs: np.ndarray, gamma: float = 1.75):
     return np.minimum(scores, 1.0), anchor
 
 
-def calibrate_threshold(
-    probs_cal: np.ndarray,
-    y_cal: np.ndarray,
-    gamma: float = 1.75,
-    severity_weight: int = 3,
-    budget: float = 0.10,
-) -> float:
-    p, y = _validate(probs_cal, y_cal)
+def _calibrate_validated(p: np.ndarray, y: np.ndarray, gamma: float, severity_weight: int, budget: float) -> float:
     s, anchor = directional_scores(p, gamma)
     scores = s[np.arange(len(y)), y]
     weights = np.where((y >= 3) & (y > anchor), severity_weight, 1)
@@ -54,6 +47,17 @@ def calibrate_threshold(
     order = np.argsort(scores)[::-1]
     idx = np.searchsorted(np.cumsum(weights[order]), allowed, side="right")
     return float(scores[order[idx]]) if idx < len(order) else 0.0
+
+
+def calibrate_threshold(
+    probs_cal: np.ndarray,
+    y_cal: np.ndarray,
+    gamma: float = 1.75,
+    severity_weight: int = 3,
+    budget: float = 0.10,
+) -> float:
+    p, y = _validate(probs_cal, y_cal)
+    return _calibrate_validated(p, y, gamma, severity_weight, budget)
 
 
 def predict_intervals(probs: np.ndarray, threshold: float, gamma: float = 1.75):
@@ -103,8 +107,8 @@ def evaluate_triage(
     pc, yc = _validate(probs_cal, y_cal)
     pt, yt = _validate(probs_test, y_test)
 
-    lam_sym = calibrate_threshold(pc, yc, gamma=1.0, severity_weight=severity_weight, budget=budget)
-    lam_dir = calibrate_threshold(pc, yc, gamma=gamma, severity_weight=severity_weight, budget=budget)
+    lam_sym = _calibrate_validated(pc, yc, gamma=1.0, severity_weight=severity_weight, budget=budget)
+    lam_dir = _calibrate_validated(pc, yc, gamma=gamma, severity_weight=severity_weight, budget=budget)
 
     lo_sym, hi_sym = predict_intervals(pt, lam_sym, gamma=1.0)
     lo_dir, hi_dir = predict_intervals(pt, lam_dir, gamma=gamma)
@@ -159,7 +163,7 @@ def local_recalibrate(
             if not len(selected):
                 continue
             mask = np.isin(groups, selected)
-            lam = calibrate_threshold(pc[mask], yc[mask], gamma=gamma, severity_weight=severity_weight, budget=risk_budget)
+            lam = _calibrate_validated(pc[mask], yc[mask], gamma=gamma, severity_weight=severity_weight, budget=risk_budget)
             lo, hi = predict_intervals(pt, lam, gamma=gamma)
             rows.append(triage_metrics(yt, lo, hi, severity_weight))
         if rows:
